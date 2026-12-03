@@ -1,0 +1,59 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: uas_rabbitmq
+    ports:
+      - "5672:5672"   # protokol AMQP (dipakai worker)
+      - "15672:15672"  # dashboard management (http://localhost:15672, guest/guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:16
+    container_name: uas_postgres
+    environment:
+      POSTGRES_DB: wbg_finance
+      POSTGRES_USER: etl_user
+      POSTGRES_PASSWORD: etl_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl_user -d wbg_finance"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  jupyter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: uas_jupyter
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      LOCAL_MODE: "0"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: wbg_finance
+      POSTGRES_USER: etl_user
+      POSTGRES_PASSWORD: etl_password
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./common:/app/common
+      - ./notebooks:/app/notebooks
+      - ./data:/app/data
+
+volumes:
+  pgdata:
